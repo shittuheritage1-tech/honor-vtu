@@ -168,7 +168,11 @@
                 pattern="[0-9]{11}"
                 required
             >
+<label>Select Data Bundle</label>
+<select name="data_plan" id="data-plan" disabled>
+    <option value="">Choose a network first</option>
 
+</select>
             <label>Amount (₦)</label>
             <input
                 type="number"
@@ -190,5 +194,64 @@
     </div>
 
 </div>
+<script>
+const serviceSelect = document.querySelector('select[name="service"]');
+const networkSelect = document.querySelector('select[name="network"]');
+const planSelect = document.getElementById('data-plan');
+const amountInput = document.querySelector('input[name="amount"]');
+
+async function loadPlans() {
+const service = serviceSelect.value;
+    planSelect.required = service === "Data";
+    const network = networkSelect.value.toLowerCase();
+
+    if (service !== "Data") {
+        planSelect.innerHTML = '<option value="">Select Data to view plans</option>';
+        planSelect.disabled = true;
+        return;
+    }
+
+    planSelect.innerHTML = '<option value="">Loading plans...</option>';
+    planSelect.disabled = true;
+
+    try {
+        const response = await fetch(`/data-plans/${network}`);
+        const result = await response.json();
+
+        if (!response.ok || result.response_description !== "000") {
+            throw new Error("Could not load plans");
+        }
+
+        const plans = result.content.variations || [];
+
+        planSelect.innerHTML = '<option value="">Choose a data bundle</option>';
+
+        plans.forEach(plan => {
+            const option = document.createElement("option");
+            option.value = plan.variation_code;
+            option.textContent = `${plan.name} - ₦${plan.variation_amount}`;
+            option.dataset.amount = plan.variation_amount;
+            planSelect.appendChild(option);
+        });
+
+        planSelect.disabled = plans.length === 0;
+
+    } catch (error) {
+        planSelect.innerHTML = '<option value="">Plans unavailable</option>';
+    }
+}
+
+serviceSelect.addEventListener("change", loadPlans);
+networkSelect.addEventListener("change", loadPlans);
+
+planSelect.addEventListener("change", function() {
+    const selected = planSelect.selectedOptions[0];
+    if (selected && selected.dataset.amount) {
+        amountInput.value = selected.dataset.amount;
+    }
+});
+
+loadPlans();
+</script>
 </body>
 </html>

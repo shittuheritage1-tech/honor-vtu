@@ -28,5 +28,37 @@ def order():
         return "Invalid phone number"
 
     return "Demo order received! No purchase made."
+@app.route("/data-plans/<network>")
+def data_plans(network):
+    services = {
+        "mtn": "mtn-data",
+        "airtel": "airtel-data",
+        "glo": "glo-data",
+        "9mobile": "etisalat-data"
+    }
+
+    if network not in services:
+        return "Invalid network", 400
+
+    if not VTPASS_API_KEY or not VTPASS_PUBLIC_KEY:
+        return "VTpass Sandbox credentials are missing", 503
+
+    try:
+        response = requests.get(
+            f"{VTPASS_BASE_URL}/service-variations",
+            headers={
+                "api-key": VTPASS_API_KEY,
+                "public-key": VTPASS_PUBLIC_KEY
+            },
+            params={"serviceID": services[network]},
+            timeout=20
+        )
+
+        return response.text, response.status_code, {
+            "Content-Type": "application/json"
+        }
+
+    except requests.RequestException:
+        return "Could not connect to VTpass Sandbox", 502
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000)

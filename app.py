@@ -122,6 +122,129 @@ def data_plans(network):
     except requests.RequestException:
         return "Could not connect to VTpass Sandbox", 502
 
+
+@app.route("/dashboard")
+def dashboard():
+    total_orders = len(demo_orders)
+    airtime_orders = sum(1 for order in demo_orders if order["service"] == "Airtime")
+    data_orders = sum(1 for order in demo_orders if order["service"] == "Data")
+    total_value = sum(float(order["amount"]) for order in demo_orders)
+
+    return render_template_string("""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>HONOR VTU - Demo Dashboard</title>
+        <style>
+            * { box-sizing: border-box; }
+            body {
+                background: #101010;
+                color: #d4af37;
+                font-family: Arial, sans-serif;
+                padding: 20px;
+                margin: 0;
+            }
+            .box {
+                max-width: 650px;
+                margin: 25px auto;
+                padding: 24px;
+                background: #181818;
+                border: 1px solid #d4af37;
+                border-radius: 16px;
+            }
+            .header {
+                text-align: center;
+                padding-bottom: 18px;
+                border-bottom: 1px solid #554719;
+            }
+            .notice {
+                color: white;
+                background: #292515;
+                border: 1px solid #806b25;
+                border-radius: 9px;
+                padding: 12px;
+                line-height: 1.5;
+                font-size: 13px;
+            }
+            .stat {
+                background: #202020;
+                border: 1px solid #554719;
+                border-radius: 12px;
+                padding: 20px;
+                margin: 15px 0;
+                text-align: center;
+            }
+            .stat h2 {
+                font-size: 28px;
+                margin: 8px 0;
+            }
+            .stat p { color: white; margin-bottom: 0; }
+            .links a {
+                display: block;
+                text-align: center;
+                padding: 14px;
+                margin-top: 15px;
+                border-radius: 9px;
+                text-decoration: none;
+                font-weight: bold;
+            }
+            .history {
+                background: #d4af37;
+                color: #101010;
+            }
+            .home {
+                border: 1px solid #d4af37;
+                color: #d4af37;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="box">
+            <div class="header">
+                <h2>HONOR</h2>
+                <p>DATA & AIRTIME</p>
+                <h3>DEMO DASHBOARD</h3>
+            </div>
+
+            <p class="notice">
+                Testing dashboard only. These figures represent temporary
+                demo orders, not real sales or payments.
+            </p>
+
+            <div class="stat">
+                <p>TOTAL DEMO ORDERS</p>
+                <h2>{{ total_orders }}</h2>
+            </div>
+
+            <div class="stat">
+                <p>AIRTIME TEST ORDERS</p>
+                <h2>{{ airtime_orders }}</h2>
+            </div>
+
+            <div class="stat">
+                <p>DATA TEST ORDERS</p>
+                <h2>{{ data_orders }}</h2>
+            </div>
+
+            <div class="stat">
+                <p>TOTAL DEMO ORDER VALUE</p>
+                <h2>₦{{ "%.2f"|format(total_value) }}</h2>
+            </div>
+
+            <div class="links">
+                <a class="history" href="/order-history">VIEW DEMO ORDER HISTORY</a>
+                <a class="home" href="/">RETURN TO HOME</a>
+            </div>
+        </div>
+    </body>
+    </html>
+    """, total_orders=total_orders,
+         airtime_orders=airtime_orders,
+         data_orders=data_orders,
+         total_value=total_value)
+
+
 @app.route("/order-history")
 def order_history():
     return render_template_string("""

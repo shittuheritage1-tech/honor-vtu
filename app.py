@@ -1,7 +1,9 @@
 from flask import Flask, render_template, render_template_string, request
 import os
 import requests
+from datetime import datetime
 app = Flask(__name__)
+demo_orders = []
 VTPASS_BASE_URL = "https://sandbox.vtpass.com/api"
 VTPASS_API_KEY = os.getenv("VTPASS_API_KEY")
 VTPASS_PUBLIC_KEY = os.getenv("VTPASS_PUBLIC_KEY")
@@ -40,6 +42,17 @@ def order():
 
     masked_phone = phone[:3] + "****" + phone[-4:]
     bundle = data_plan if service == "Data" else "Not applicable"
+
+    order_record = {
+        "order_id": f"DEMO-{len(demo_orders) + 1:04d}",
+        "service": service,
+        "network": network,
+        "phone": masked_phone,
+        "bundle": bundle,
+        "amount": f"{amount_value:.2f}",
+        "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    }
+    demo_orders.insert(0, order_record)
 
     return render_template_string("""
     <!DOCTYPE html>
@@ -108,5 +121,64 @@ def data_plans(network):
 
     except requests.RequestException:
         return "Could not connect to VTpass Sandbox", 502
+
+@app.route("/order-history")
+def order_history():
+    return render_template_string("""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>HONOR VTU - Demo History</title>
+        <style>
+            body {
+                background: #101010;
+                color: #d4af37;
+                font-family: Arial;
+                padding: 20px;
+            }
+            .box {
+                max-width: 600px;
+                margin: 20px auto;
+                padding: 20px;
+                border: 1px solid #d4af37;
+                border-radius: 12px;
+            }
+            .order {
+                border-bottom: 1px solid #555;
+                padding: 12px 0;
+            }
+            p { color: white; }
+            a { color: #d4af37; }
+        </style>
+    </head>
+    <body>
+        <div class="box">
+            <h2>HONOR DATA & AIRTIME</h2>
+            <h3>Demo Order History</h3>
+            <p>No real purchases or payments are recorded here.</p>
+
+            {% if orders %}
+                {% for order in orders %}
+                    <div class="order">
+                        <h3>{{ order.order_id }}</h3>
+                        <p>Service: {{ order.service }}</p>
+                        <p>Network: {{ order.network }}</p>
+                        <p>Phone: {{ order.phone }}</p>
+                        <p>Bundle: {{ order.bundle }}</p>
+                        <p>Amount: ₦{{ order.amount }}</p>
+                        <p>Date: {{ order.created_at }}</p>
+                    </div>
+                {% endfor %}
+            {% else %}
+                <p>No demo orders yet.</p>
+            {% endif %}
+
+            <a href="/">Return to Home</a>
+        </div>
+    </body>
+    </html>
+    """, orders=demo_orders)
+
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000)

@@ -131,32 +131,94 @@ def order_history():
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>HONOR VTU - Demo History</title>
         <style>
+            * { box-sizing: border-box; }
             body {
                 background: #101010;
                 color: #d4af37;
-                font-family: Arial;
+                font-family: Arial, sans-serif;
                 padding: 20px;
+                margin: 0;
             }
             .box {
                 max-width: 600px;
-                margin: 20px auto;
-                padding: 20px;
+                margin: 25px auto;
+                padding: 24px;
                 border: 1px solid #d4af37;
-                border-radius: 12px;
+                border-radius: 16px;
+                background: #181818;
+                box-shadow: 0 5px 20px rgba(212,175,55,0.12);
+            }
+            .brand {
+                text-align: center;
+                border-bottom: 1px solid #554719;
+                padding-bottom: 18px;
+                margin-bottom: 20px;
+            }
+            .brand h2 {
+                margin: 0 0 8px;
+                letter-spacing: 2px;
+            }
+            .notice {
+                color: #fff;
+                background: #292515;
+                border: 1px solid #806b25;
+                border-radius: 9px;
+                padding: 12px;
+                font-size: 13px;
+                line-height: 1.5;
             }
             .order {
-                border-bottom: 1px solid #555;
-                padding: 12px 0;
+                background: #202020;
+                border: 1px solid #554719;
+                border-radius: 12px;
+                padding: 16px;
+                margin: 16px 0;
             }
-            p { color: white; }
-            a { color: #d4af37; }
+            .order h3 {
+                color: #d4af37;
+                margin-top: 0;
+            }
+            .order p {
+                color: #fff;
+                margin: 10px 0;
+                font-size: 14px;
+                overflow-wrap: anywhere;
+            }
+            .amount {
+                color: #d4af37 !important;
+                font-size: 18px !important;
+                font-weight: bold;
+            }
+            .home-link {
+                display: block;
+                text-align: center;
+                color: #101010;
+                background: #d4af37;
+                padding: 13px;
+                border-radius: 9px;
+                text-decoration: none;
+                font-weight: bold;
+                margin-top: 22px;
+            }
+            .empty {
+                color: white;
+                text-align: center;
+                padding: 25px 5px;
+            }
         </style>
     </head>
     <body>
         <div class="box">
-            <h2>HONOR DATA & AIRTIME</h2>
-            <h3>Demo Order History</h3>
-            <p>No real purchases or payments are recorded here.</p>
+            <div class="brand">
+                <h2>HONOR</h2>
+                <div>DATA & AIRTIME</div>
+                <p>DEMO ORDER HISTORY</p>
+            </div>
+
+            <div class="notice">
+                Demo records only. No real purchases or payments are made.
+                Phone numbers are masked for privacy.
+            </div>
 
             {% if orders %}
                 {% for order in orders %}
@@ -166,15 +228,18 @@ def order_history():
                         <p>Network: {{ order.network }}</p>
                         <p>Phone: {{ order.phone }}</p>
                         <p>Bundle: {{ order.bundle }}</p>
-                        <p>Amount: ₦{{ order.amount }}</p>
+                        <p class="amount">Amount: ₦{{ order.amount }}</p>
                         <p>Date: {{ order.created_at }}</p>
                     </div>
                 {% endfor %}
             {% else %}
-                <p>No demo orders yet.</p>
+                <div class="empty">
+                    <h3>No demo orders yet</h3>
+                    <p>Your test orders will appear here.</p>
+                </div>
             {% endif %}
 
-            <a href="/">Return to Home</a>
+            <a class="home-link" href="/">RETURN TO HOME</a>
         </div>
     </body>
     </html>

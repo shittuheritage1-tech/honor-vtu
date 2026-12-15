@@ -129,6 +129,10 @@ def dashboard():
     airtime_orders = sum(1 for order in demo_orders if order["service"] == "Airtime")
     data_orders = sum(1 for order in demo_orders if order["service"] == "Data")
     total_value = sum(float(order["amount"]) for order in demo_orders)
+    mtn_orders = sum(1 for order in demo_orders if order["network"] == "MTN")
+    airtel_orders = sum(1 for order in demo_orders if order["network"] == "Airtel")
+    glo_orders = sum(1 for order in demo_orders if order["network"] == "Glo")
+    nine_mobile_orders = sum(1 for order in demo_orders if order["network"] == "9mobile")
 
     return render_template_string("""
     <!DOCTYPE html>
@@ -232,6 +236,25 @@ def dashboard():
                 <h2>₦{{ "%.2f"|format(total_value) }}</h2>
             </div>
 
+            <h3 style="text-align:center; margin-top:28px;">NETWORK BREAKDOWN</h3>
+
+            <div class="stat">
+                <p>MTN DEMO ORDERS</p>
+                <h2>{{ mtn_orders }}</h2>
+            </div>
+            <div class="stat">
+                <p>AIRTEL DEMO ORDERS</p>
+                <h2>{{ airtel_orders }}</h2>
+            </div>
+            <div class="stat">
+                <p>GLO DEMO ORDERS</p>
+                <h2>{{ glo_orders }}</h2>
+            </div>
+            <div class="stat">
+                <p>9MOBILE DEMO ORDERS</p>
+                <h2>{{ nine_mobile_orders }}</h2>
+            </div>
+
             <div class="links">
                 <a class="history" href="/order-history">VIEW DEMO ORDER HISTORY</a>
                 <a class="home" href="/">RETURN TO HOME</a>
@@ -242,7 +265,11 @@ def dashboard():
     """, total_orders=total_orders,
          airtime_orders=airtime_orders,
          data_orders=data_orders,
-         total_value=total_value)
+         total_value=total_value,
+         mtn_orders=mtn_orders,
+         airtel_orders=airtel_orders,
+         glo_orders=glo_orders,
+         nine_mobile_orders=nine_mobile_orders)
 
 
 @app.route("/order-history")

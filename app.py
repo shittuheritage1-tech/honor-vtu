@@ -2,8 +2,33 @@ from flask import Flask, render_template, render_template_string, request
 import os
 import requests
 from datetime import datetime
+import sqlite3
 app = Flask(__name__)
-demo_orders = []
+DB_PATH = os.path.join(os.path.dirname(__file__), "demo_orders.db")
+
+def get_orders():
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.row_factory = sqlite3.Row
+        return [dict(row) for row in conn.execute(
+            "SELECT * FROM demo_orders ORDER BY id DESC"
+        ).fetchall()]
+
+def init_db():
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute('''
+            CREATE TABLE IF NOT EXISTS demo_orders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                order_id TEXT NOT NULL,
+                service TEXT NOT NULL,
+                network TEXT NOT NULL,
+                phone TEXT NOT NULL,
+                bundle TEXT NOT NULL,
+                amount TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+        ''')
+
+init_db()
 VTPASS_BASE_URL = "https://sandbox.vtpass.com/api"
 VTPASS_API_KEY = os.getenv("VTPASS_API_KEY")
 VTPASS_PUBLIC_KEY = os.getenv("VTPASS_PUBLIC_KEY")
@@ -44,7 +69,7 @@ def order():
     bundle = data_plan if service == "Data" else "Not applicable"
 
     order_record = {
-        "order_id": f"DEMO-{len(demo_orders) + 1:04d}",
+        "order_id": f"DEMO-{int(datetime.now().timestamp()):010d}",
         "service": service,
         "network": network,
         "phone": masked_phone,
@@ -52,7 +77,13 @@ def order():
         "amount": f"{amount_value:.2f}",
         "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     }
-    demo_orders.insert(0, order_record)
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute(
+            "INSERT INTO demo_orders "
+            "(order_id, service, network, phone, bundle, amount, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            tuple(order_record.values())
+        )
 
     return render_template_string("""
     <!DOCTYPE html>
@@ -125,6 +156,7 @@ def data_plans(network):
 
 @app.route("/dashboard")
 def dashboard():
+    demo_orders = get_orders()
     total_orders = len(demo_orders)
     airtime_orders = sum(1 for order in demo_orders if order["service"] == "Airtime")
     data_orders = sum(1 for order in demo_orders if order["service"] == "Data")
@@ -274,6 +306,7 @@ def dashboard():
 
 @app.route("/order-history")
 def order_history():
+    demo_orders = get_orders()
     return render_template_string("""
     <!DOCTYPE html>
     <html>

@@ -3,30 +3,66 @@ import os
 import requests
 from datetime import datetime
 import sqlite3
+try:
+    import psycopg
+    from psycopg.rows import dict_row
+except ImportError:
+    psycopg = None
+    dict_row = None
+
 app = Flask(__name__)
 DB_PATH = os.path.join(os.path.dirname(__file__), "demo_orders.db")
+DATABASE_URL = os.getenv("DATABASE_URL")
+
+def get_connection():
+    if DATABASE_URL and psycopg:
+        return psycopg.connect(
+            DATABASE_URL,
+            row_factory=dict_row,
+            sslmode="require"
+        )
+    return sqlite3.connect(DB_PATH)
 
 def get_orders():
-    with sqlite3.connect(DB_PATH) as conn:
+    with get_connection() as conn:
+        if DATABASE_URL and psycopg:
+            rows = conn.execute(
+                "SELECT * FROM demo_orders ORDER BY id DESC"
+            ).fetchall()
+            return [dict(row) for row in rows]
         conn.row_factory = sqlite3.Row
         return [dict(row) for row in conn.execute(
             "SELECT * FROM demo_orders ORDER BY id DESC"
         ).fetchall()]
 
 def init_db():
-    with sqlite3.connect(DB_PATH) as conn:
-        conn.execute('''
-            CREATE TABLE IF NOT EXISTS demo_orders (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                order_id TEXT NOT NULL,
-                service TEXT NOT NULL,
-                network TEXT NOT NULL,
-                phone TEXT NOT NULL,
-                bundle TEXT NOT NULL,
-                amount TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            )
-        ''')
+    with get_connection() as conn:
+        if DATABASE_URL and psycopg:
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS demo_orders (
+                    id BIGSERIAL PRIMARY KEY,
+                    order_id TEXT NOT NULL,
+                    service TEXT NOT NULL,
+                    network TEXT NOT NULL,
+                    phone TEXT NOT NULL,
+                    bundle TEXT NOT NULL,
+                    amount TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                )
+            """)
+        else:
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS demo_orders (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    order_id TEXT NOT NULL,
+                    service TEXT NOT NULL,
+                    network TEXT NOT NULL,
+                    phone TEXT NOT NULL,
+                    bundle TEXT NOT NULL,
+                    amount TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                )
+            """)
 
 init_db()
 VTPASS_BASE_URL = "https://sandbox.vtpass.com/api"
@@ -77,11 +113,12 @@ def order():
         "amount": f"{amount_value:.2f}",
         "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     }
-    with sqlite3.connect(DB_PATH) as conn:
+    with get_connection() as conn:
+        placeholders = "%s, %s, %s, %s, %s, %s, %s" if DATABASE_URL and psycopg else "?, ?, ?, ?, ?, ?, ?"
         conn.execute(
             "INSERT INTO demo_orders "
             "(order_id, service, network, phone, bundle, amount, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            f"VALUES ({placeholders})",
             tuple(order_record.values())
         )
 

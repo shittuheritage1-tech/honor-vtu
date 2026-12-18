@@ -362,7 +362,13 @@ def dashboard():
 
 @app.route("/order-history")
 def order_history():
-    demo_orders = get_orders()
+    all_orders = get_orders()
+    search_query = request.args.get("search", "").strip()
+    demo_orders = [
+        order for order in all_orders
+        if search_query.lower() in str(order["order_id"]).lower()
+    ] if search_query else all_orders
+
     return render_template_string("""
     <!DOCTYPE html>
     <html>
@@ -459,6 +465,20 @@ def order_history():
                 Phone numbers are masked for privacy.
             </div>
 
+            <form method="GET" action="/order-history" style="margin-top:18px;">
+                <input type="text" name="search" value="{{ search_query }}"
+                       placeholder="Search by Order ID"
+                       style="width:100%; padding:13px; border-radius:8px;
+                       border:1px solid #d4af37; background:#202020;
+                       color:white; box-sizing:border-box;">
+                <button type="submit"
+                        style="width:100%; padding:13px; margin-top:10px;
+                        background:#d4af37; color:#101010; border:0;
+                        border-radius:8px; font-weight:bold;">
+                    SEARCH ORDERS
+                </button>
+            </form>
+
             {% if orders %}
                 {% for order in orders %}
                     <div class="order">
@@ -473,8 +493,13 @@ def order_history():
                 {% endfor %}
             {% else %}
                 <div class="empty">
-                    <h3>No demo orders yet</h3>
-                    <p>Your test orders will appear here.</p>
+                    {% if search_query %}
+                        <h3>No matching orders found</h3>
+                        <p>Check the Order ID and try again.</p>
+                    {% else %}
+                        <h3>No demo orders yet</h3>
+                        <p>Your test orders will appear here.</p>
+                    {% endif %}
                 </div>
             {% endif %}
 
@@ -482,7 +507,7 @@ def order_history():
         </div>
     </body>
     </html>
-    """, orders=demo_orders)
+    """, orders=demo_orders, search_query=search_query)
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000)

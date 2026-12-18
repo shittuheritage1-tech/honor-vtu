@@ -364,10 +364,13 @@ def dashboard():
 def order_history():
     all_orders = get_orders()
     search_query = request.args.get("search", "").strip()
+    date_query = request.args.get("date", "").strip()
+
     demo_orders = [
         order for order in all_orders
-        if search_query.lower() in str(order["order_id"]).lower()
-    ] if search_query else all_orders
+        if (not search_query or search_query.lower() in str(order["order_id"]).lower())
+        and (not date_query or str(order["created_at"])[:10] == date_query)
+    ]
 
     return render_template_string("""
     <!DOCTYPE html>
@@ -471,6 +474,12 @@ def order_history():
                        style="width:100%; padding:13px; border-radius:8px;
                        border:1px solid #d4af37; background:#202020;
                        color:white; box-sizing:border-box;">
+
+                <input type="date" name="date" value="{{ date_query }}"
+                       style="width:100%; padding:13px; margin-top:10px;
+                       border-radius:8px; border:1px solid #d4af37;
+                       background:#202020; color:white; box-sizing:border-box;">
+
                 <button type="submit"
                         style="width:100%; padding:13px; margin-top:10px;
                         background:#d4af37; color:#101010; border:0;
@@ -493,7 +502,7 @@ def order_history():
                 {% endfor %}
             {% else %}
                 <div class="empty">
-                    {% if search_query %}
+                    {% if search_query or date_query %}
                         <h3>No matching orders found</h3>
                         <p>Check the Order ID and try again.</p>
                     {% else %}
@@ -507,7 +516,8 @@ def order_history():
         </div>
     </body>
     </html>
-    """, orders=demo_orders, search_query=search_query)
+    """, orders=demo_orders, search_query=search_query,
+         date_query=date_query)
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000)

@@ -194,6 +194,7 @@ def data_plans(network):
 @app.route("/dashboard")
 def dashboard():
     demo_orders = get_orders()
+    recent_orders = demo_orders[:5]
     total_orders = len(demo_orders)
     airtime_orders = sum(1 for order in demo_orders if order["service"] == "Airtime")
     data_orders = sum(1 for order in demo_orders if order["service"] == "Data")
@@ -324,6 +325,23 @@ def dashboard():
                 <h2>{{ nine_mobile_orders }}</h2>
             </div>
 
+            <h3 style="text-align:center; margin-top:28px;">RECENT DEMO ORDERS</h3>
+
+            {% if recent_orders %}
+                {% for order in recent_orders %}
+                    <div class="stat">
+                        <p><strong>{{ order.order_id }}</strong></p>
+                        <p>{{ order.service }} - {{ order.network }}</p>
+                        <p>Amount: ₦{{ order.amount }}</p>
+                        <p>Date: {{ order.created_at }}</p>
+                    </div>
+                {% endfor %}
+            {% else %}
+                <div class="stat">
+                    <p>No demo orders yet.</p>
+                </div>
+            {% endif %}
+
             <div class="links">
                 <a class="history" href="/order-history">VIEW DEMO ORDER HISTORY</a>
                 <a class="home" href="/">RETURN TO HOME</a>
@@ -338,7 +356,8 @@ def dashboard():
          mtn_orders=mtn_orders,
          airtel_orders=airtel_orders,
          glo_orders=glo_orders,
-         nine_mobile_orders=nine_mobile_orders)
+         nine_mobile_orders=nine_mobile_orders,
+         recent_orders=recent_orders)
 
 
 @app.route("/order-history")

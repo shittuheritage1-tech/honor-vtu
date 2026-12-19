@@ -385,6 +385,9 @@ def order_history():
     start = (page - 1) * per_page
     orders_page = demo_orders[start:start + per_page]
 
+    showing_from = start + 1 if total_orders > 0 else 0
+    showing_to = start + len(orders_page)
+
     return render_template_string("""
     <!DOCTYPE html>
     <html>
@@ -502,6 +505,11 @@ def order_history():
             </form>
 
             {% if orders %}
+                <p style="color:#fff; text-align:center; font-size:13px;
+                          margin:18px 0;">
+                    Showing {{ showing_from }}–{{ showing_to }}
+                    of {{ total_orders }} orders
+                </p>
                 {% for order in orders %}
                     <div class="order">
                         <h3>{{ order.order_id }}</h3>
@@ -557,7 +565,9 @@ def order_history():
     </body>
     </html>
     """, orders=orders_page, search_query=search_query,
-         date_query=date_query, page=page, total_pages=total_pages)
+         date_query=date_query, page=page, total_pages=total_pages,
+         showing_from=showing_from, showing_to=showing_to,
+         total_orders=total_orders)
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000)

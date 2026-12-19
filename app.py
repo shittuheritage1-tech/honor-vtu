@@ -372,6 +372,19 @@ def order_history():
         and (not date_query or str(order["created_at"])[:10] == date_query)
     ]
 
+    per_page = 5
+    total_orders = len(demo_orders)
+    total_pages = max(1, (total_orders + per_page - 1) // per_page)
+
+    try:
+        page = int(request.args.get("page", 1))
+    except ValueError:
+        page = 1
+
+    page = max(1, min(page, total_pages))
+    start = (page - 1) * per_page
+    orders_page = demo_orders[start:start + per_page]
+
     return render_template_string("""
     <!DOCTYPE html>
     <html>
@@ -512,12 +525,39 @@ def order_history():
                 </div>
             {% endif %}
 
+            {% if total_pages > 1 %}
+                <div style="display:flex; justify-content:space-between;
+                            align-items:center; gap:10px; margin-top:20px;">
+                    {% if page > 1 %}
+                        <a href="{{ url_for('order_history', page=page-1, search=search_query, date=date_query) }}"
+                           style="background:#d4af37; color:#101010; padding:11px;
+                           border-radius:8px; text-decoration:none; font-weight:bold;">
+                            PREVIOUS
+                        </a>
+                    {% else %}
+                        <span style="color:#777;">PREVIOUS</span>
+                    {% endif %}
+
+                    <span style="color:white;">Page {{ page }} of {{ total_pages }}</span>
+
+                    {% if page < total_pages %}
+                        <a href="{{ url_for('order_history', page=page+1, search=search_query, date=date_query) }}"
+                           style="background:#d4af37; color:#101010; padding:11px;
+                           border-radius:8px; text-decoration:none; font-weight:bold;">
+                            NEXT
+                        </a>
+                    {% else %}
+                        <span style="color:#777;">NEXT</span>
+                    {% endif %}
+                </div>
+            {% endif %}
+
             <a class="home-link" href="/">RETURN TO HOME</a>
         </div>
     </body>
     </html>
-    """, orders=demo_orders, search_query=search_query,
-         date_query=date_query)
+    """, orders=orders_page, search_query=search_query,
+         date_query=date_query, page=page, total_pages=total_pages)
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000)

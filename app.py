@@ -366,15 +366,20 @@ def order_history():
     search_query = request.args.get("search", "").strip()
     date_query = request.args.get("date", "").strip()
     network_query = request.args.get("network", "").strip()
+    service_query = request.args.get("service", "").strip()
 
     if network_query not in ["", "MTN", "Airtel", "Glo", "9mobile"]:
         network_query = ""
+
+    if service_query not in ["", "Airtime", "Data"]:
+        service_query = ""
 
     demo_orders = [
         order for order in all_orders
         if (not search_query or search_query.lower() in str(order["order_id"]).lower())
         and (not date_query or str(order["created_at"])[:10] == date_query)
         and (not network_query or str(order["network"]).lower() == network_query.lower())
+        and (not service_query or str(order["service"]).lower() == service_query.lower())
     ]
 
     per_page = 5
@@ -514,6 +519,17 @@ def order_history():
                     <option value="9mobile" {% if network_query == "9mobile" %}selected{% endif %}>9mobile</option>
                 </select>
 
+                <select name="service"
+                        style="width:100%; padding:13px; margin-top:10px;
+                        border-radius:8px; border:1px solid #d4af37;
+                        background:#202020; color:white; box-sizing:border-box;">
+                    <option value="" {% if not service_query %}selected{% endif %}>
+                        All Services
+                    </option>
+                    <option value="Airtime" {% if service_query == "Airtime" %}selected{% endif %}>Airtime</option>
+                    <option value="Data" {% if service_query == "Data" %}selected{% endif %}>Data</option>
+                </select>
+
                 <button type="submit"
                         style="width:100%; padding:13px; margin-top:10px;
                         background:#d4af37; color:#101010; border:0;
@@ -541,9 +557,9 @@ def order_history():
                 {% endfor %}
             {% else %}
                 <div class="empty">
-                    {% if search_query or date_query or network_query %}
+                    {% if search_query or date_query or network_query or service_query %}
                         <h3>No matching orders found</h3>
-                        <p>Try changing your search, date, or network filter.</p>
+                        <p>Try changing your search, date, network, or service filter.</p>
                     {% else %}
                         <h3>No demo orders yet</h3>
                         <p>Your test orders will appear here.</p>
@@ -555,7 +571,7 @@ def order_history():
                 <div style="display:flex; justify-content:space-between;
                             align-items:center; gap:10px; margin-top:20px;">
                     {% if page > 1 %}
-                        <a href="{{ url_for('order_history', page=page-1, search=search_query, date=date_query, network=network_query) }}"
+                        <a href="{{ url_for('order_history', page=page-1, search=search_query, date=date_query, network=network_query, service=service_query) }}"
                            style="background:#d4af37; color:#101010; padding:11px;
                            border-radius:8px; text-decoration:none; font-weight:bold;">
                             PREVIOUS
@@ -567,7 +583,7 @@ def order_history():
                     <span style="color:white;">Page {{ page }} of {{ total_pages }}</span>
 
                     {% if page < total_pages %}
-                        <a href="{{ url_for('order_history', page=page+1, search=search_query, date=date_query, network=network_query) }}"
+                        <a href="{{ url_for('order_history', page=page+1, search=search_query, date=date_query, network=network_query, service=service_query) }}"
                            style="background:#d4af37; color:#101010; padding:11px;
                            border-radius:8px; text-decoration:none; font-weight:bold;">
                             NEXT
@@ -583,7 +599,7 @@ def order_history():
     </body>
     </html>
     """, orders=orders_page, search_query=search_query,
-         date_query=date_query, network_query=network_query, page=page, total_pages=total_pages,
+         date_query=date_query, network_query=network_query, service_query=service_query, page=page, total_pages=total_pages,
          showing_from=showing_from, showing_to=showing_to,
          total_orders=total_orders)
 

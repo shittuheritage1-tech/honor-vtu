@@ -365,11 +365,16 @@ def order_history():
     all_orders = get_orders()
     search_query = request.args.get("search", "").strip()
     date_query = request.args.get("date", "").strip()
+    network_query = request.args.get("network", "").strip()
+
+    if network_query not in ["", "MTN", "Airtel", "Glo", "9mobile"]:
+        network_query = ""
 
     demo_orders = [
         order for order in all_orders
         if (not search_query or search_query.lower() in str(order["order_id"]).lower())
         and (not date_query or str(order["created_at"])[:10] == date_query)
+        and (not network_query or str(order["network"]).lower() == network_query.lower())
     ]
 
     per_page = 5
@@ -496,6 +501,19 @@ def order_history():
                        border-radius:8px; border:1px solid #d4af37;
                        background:#202020; color:white; box-sizing:border-box;">
 
+                <select name="network"
+                        style="width:100%; padding:13px; margin-top:10px;
+                        border-radius:8px; border:1px solid #d4af37;
+                        background:#202020; color:white; box-sizing:border-box;">
+                    <option value="" {% if not network_query %}selected{% endif %}>
+                        All Networks
+                    </option>
+                    <option value="MTN" {% if network_query == "MTN" %}selected{% endif %}>MTN</option>
+                    <option value="Airtel" {% if network_query == "Airtel" %}selected{% endif %}>Airtel</option>
+                    <option value="Glo" {% if network_query == "Glo" %}selected{% endif %}>Glo</option>
+                    <option value="9mobile" {% if network_query == "9mobile" %}selected{% endif %}>9mobile</option>
+                </select>
+
                 <button type="submit"
                         style="width:100%; padding:13px; margin-top:10px;
                         background:#d4af37; color:#101010; border:0;
@@ -537,7 +555,7 @@ def order_history():
                 <div style="display:flex; justify-content:space-between;
                             align-items:center; gap:10px; margin-top:20px;">
                     {% if page > 1 %}
-                        <a href="{{ url_for('order_history', page=page-1, search=search_query, date=date_query) }}"
+                        <a href="{{ url_for('order_history', page=page-1, search=search_query, date=date_query, network=network_query) }}"
                            style="background:#d4af37; color:#101010; padding:11px;
                            border-radius:8px; text-decoration:none; font-weight:bold;">
                             PREVIOUS
@@ -549,7 +567,7 @@ def order_history():
                     <span style="color:white;">Page {{ page }} of {{ total_pages }}</span>
 
                     {% if page < total_pages %}
-                        <a href="{{ url_for('order_history', page=page+1, search=search_query, date=date_query) }}"
+                        <a href="{{ url_for('order_history', page=page+1, search=search_query, date=date_query, network=network_query) }}"
                            style="background:#d4af37; color:#101010; padding:11px;
                            border-radius:8px; text-decoration:none; font-weight:bold;">
                             NEXT
@@ -565,7 +583,7 @@ def order_history():
     </body>
     </html>
     """, orders=orders_page, search_query=search_query,
-         date_query=date_query, page=page, total_pages=total_pages,
+         date_query=date_query, network_query=network_query, page=page, total_pages=total_pages,
          showing_from=showing_from, showing_to=showing_to,
          total_orders=total_orders)
 

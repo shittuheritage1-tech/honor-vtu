@@ -541,9 +541,9 @@ def order_history():
                 {% endfor %}
             {% else %}
                 <div class="empty">
-                    {% if search_query or date_query %}
+                    {% if search_query or date_query or network_query %}
                         <h3>No matching orders found</h3>
-                        <p>Check the Order ID and try again.</p>
+                        <p>Try changing your search, date, or network filter.</p>
                     {% else %}
                         <h3>No demo orders yet</h3>
                         <p>Your test orders will appear here.</p>

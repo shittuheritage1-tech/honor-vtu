@@ -2,6 +2,8 @@ from flask import Flask, render_template, render_template_string, request
 import os
 import requests
 from datetime import datetime
+from datetime import timezone, timedelta
+import secrets
 import sqlite3
 try:
     import psycopg
@@ -9,6 +11,12 @@ try:
 except ImportError:
     psycopg = None
     dict_row = None
+
+def generate_sandbox_request_id():
+    nigeria_time = datetime.now(timezone(timedelta(hours=1)))
+    time_part = nigeria_time.strftime("%Y%m%d%H%M")
+    unique_part = secrets.token_hex(4).upper()
+    return time_part + unique_part
 
 app = Flask(__name__)
 DB_PATH = os.path.join(os.path.dirname(__file__), "demo_orders.db")
@@ -602,6 +610,74 @@ def order_history():
          date_query=date_query, network_query=network_query, service_query=service_query, page=page, total_pages=total_pages,
          showing_from=showing_from, showing_to=showing_to,
          total_orders=total_orders)
+
+
+@app.route("/sandbox-request-id")
+def sandbox_request_id_page():
+    request_id = generate_sandbox_request_id()
+
+    return render_template_string("""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>HONOR VTU - Sandbox Request ID</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>
+            body {
+                background: #101010;
+                color: white;
+                font-family: Arial, sans-serif;
+                text-align: center;
+                padding: 35px 15px;
+            }
+            .container {
+                max-width: 450px;
+                margin: 35px auto;
+                padding: 25px;
+                border: 1px solid #d4af37;
+                border-radius: 12px;
+            }
+            h2 { color: #d4af37; }
+            .request-id {
+                background: #292515;
+                color: #d4af37;
+                padding: 16px;
+                border-radius: 8px;
+                overflow-wrap: anywhere;
+                font-size: 19px;
+                font-weight: bold;
+            }
+            a {
+                display: inline-block;
+                margin: 12px 5px;
+                padding: 12px 18px;
+                background: #d4af37;
+                color: #101010;
+                text-decoration: none;
+                border-radius: 7px;
+                font-weight: bold;
+            }
+            .note { color: #bbb; font-size: 13px; }
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <h2>HONOR VTU</h2>
+            <h3>Sandbox Request ID Generator</h3>
+            <p>Your generated reference ID:</p>
+            <div class="request-id">{{ request_id }}</div>
+            <p>Length: {{ request_id|length }} characters</p>
+            <a href="/sandbox-request-id">GENERATE ANOTHER ID</a>
+            <a href="/">RETURN HOME</a>
+            <p class="note">
+                Sandbox utility only. This page does not submit transactions
+                or make purchases.
+            </p>
+        </div>
+    </body>
+    </html>
+    """, request_id=request_id)
+
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000)

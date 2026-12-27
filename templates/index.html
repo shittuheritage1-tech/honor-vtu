@@ -236,6 +236,8 @@ const service = serviceSelect.value;
     if (service !== "Data") {
         planSelect.innerHTML = '<option value="">Select Data to view plans</option>';
         planSelect.disabled = true;
+        planSelect.required = false;
+        amountInput.value = "";
         return;
     }
 

@@ -665,8 +665,18 @@ def sandbox_request_id_page():
             <h2>HONOR VTU</h2>
             <h3>Sandbox Request ID Generator</h3>
             <p>Your generated reference ID:</p>
-            <div class="request-id">{{ request_id }}</div>
+            <div class="request-id" id="requestId">{{ request_id }}</div>
             <p>Length: {{ request_id|length }} characters</p>
+
+            <button onclick="copyRequestId()"
+                style="background:#d4af37; color:#101010;
+                padding:12px 18px; border:0; border-radius:7px;
+                font-weight:bold; margin:10px; cursor:pointer;">
+                COPY REQUEST ID
+            </button>
+
+            <p id="copyMessage" class="note"></p>
+
             <a href="/sandbox-request-id">GENERATE ANOTHER ID</a>
             <a href="/">RETURN HOME</a>
             <p class="note">
@@ -674,6 +684,20 @@ def sandbox_request_id_page():
                 or make purchases.
             </p>
         </div>
+        <script>
+            function copyRequestId() {
+                const requestId = document.getElementById("requestId").textContent.trim();
+                const message = document.getElementById("copyMessage");
+
+                navigator.clipboard.writeText(requestId)
+                    .then(() => {
+                        message.textContent = "COPIED SUCCESSFULLY!";
+                    })
+                    .catch(() => {
+                        message.textContent = "Copy unavailable. Please select and copy the ID manually.";
+                    });
+            }
+        </script>
     </body>
     </html>
     """, request_id=request_id)

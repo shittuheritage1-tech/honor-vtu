@@ -1,3 +1,4 @@
+from decimal import Decimal, InvalidOperation
 from flask import Flask, render_template, render_template_string, request
 import os
 import requests
@@ -73,6 +74,40 @@ def init_db():
             """)
 
 init_db()
+
+def get_vtpass_plans(network):
+    services = {
+        "MTN": "mtn-data",
+        "Airtel": "airtel-data",
+        "Glo": "glo-data",
+        "9mobile": "etisalat-data"
+    }
+
+    service_id = services.get(network)
+    if not service_id or not VTPASS_API_KEY or not VTPASS_PUBLIC_KEY:
+        return None
+
+    try:
+        response = requests.get(
+            f"{VTPASS_BASE_URL}/service-variations",
+            headers={
+                "api-key": VTPASS_API_KEY,
+                "public-key": VTPASS_PUBLIC_KEY
+            },
+            params={"serviceID": service_id},
+            timeout=20
+        )
+        response.raise_for_status()
+        result = response.json()
+
+        if result.get("response_description") != "000":
+            return None
+
+        return result.get("content", {}).get("variations", [])
+
+    except (requests.RequestException, ValueError):
+        return None
+
 VTPASS_BASE_URL = "https://sandbox.vtpass.com/api"
 VTPASS_API_KEY = os.getenv("VTPASS_API_KEY")
 VTPASS_PUBLIC_KEY = os.getenv("VTPASS_PUBLIC_KEY")
@@ -108,6 +143,35 @@ def order():
 
     if service == "Data" and not data_plan:
         return "Please select a data bundle", 400
+
+    if service == "Data":
+        plans = get_vtpass_plans(network)
+
+        if plans is None:
+            return "Could not verify data plans. Please try again.", 503
+
+        selected_plan = next(
+            (plan for plan in plans
+             if plan.get("variation_code") == data_plan),
+            None
+        )
+
+        if not selected_plan:
+            return "Invalid data plan selected", 400
+
+        try:
+            plan_amount = Decimal(str(selected_plan["variation_amount"]))
+            submitted_amount = Decimal(amount)
+        except (InvalidOperation, KeyError, TypeError):
+            return "Invalid data plan amount", 400
+
+        if not plan_amount.is_finite() or plan_amount <= 0:
+            return "Invalid data plan price", 400
+
+        if submitted_amount != plan_amount:
+            return "Data plan amount does not match selected plan", 400
+
+        amount_value = float(plan_amount)
 
     masked_phone = phone[:3] + "****" + phone[-4:]
     bundle = data_plan if service == "Data" else "Not applicable"

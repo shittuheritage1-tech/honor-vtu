@@ -1,5 +1,5 @@
 from decimal import Decimal, InvalidOperation
-from flask import Flask, render_template, render_template_string, request
+from flask import Flask, render_template, render_template_string, request, url_for, redirect
 import os
 import requests
 from datetime import datetime
@@ -73,6 +73,38 @@ def init_db():
                 )
             """)
 
+
+        if DATABASE_URL and psycopg:
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS payments (
+                    id BIGSERIAL PRIMARY KEY,
+                    reference TEXT NOT NULL UNIQUE,
+                    email TEXT NOT NULL,
+                    service TEXT NOT NULL,
+                    network TEXT NOT NULL,
+                    phone TEXT NOT NULL,
+                    bundle TEXT NOT NULL,
+                    amount_kobo BIGINT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'PENDING',
+                    created_at TEXT NOT NULL
+                )
+            """)
+        else:
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS payments (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    reference TEXT NOT NULL UNIQUE,
+                    email TEXT NOT NULL,
+                    service TEXT NOT NULL,
+                    network TEXT NOT NULL,
+                    phone TEXT NOT NULL,
+                    bundle TEXT NOT NULL,
+                    amount_kobo INTEGER NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'PENDING',
+                    created_at TEXT NOT NULL
+                )
+            """)
+
 init_db()
 
 def get_vtpass_plans(network):
@@ -113,16 +145,146 @@ VTPASS_API_KEY = os.getenv("VTPASS_API_KEY")
 VTPASS_PUBLIC_KEY = os.getenv("VTPASS_PUBLIC_KEY")
 VTPASS_SECRET_KEY = os.getenv("VTPASS_SECRET_KEY")
 
+# Paystack test-mode configuration
+PAYSTACK_SECRET_KEY = os.getenv("PAYSTACK_SECRET_KEY")
+PAYSTACK_BASE_URL = "https://api.paystack.co"
+
+
+def verify_paystack_payment(reference, expected_amount_kobo):
+    if not PAYSTACK_SECRET_KEY or not PAYSTACK_SECRET_KEY.startswith("sk_test_"):
+        return None
+
+    try:
+        response = requests.get(
+            f"{PAYSTACK_BASE_URL}/transaction/verify/{reference}",
+            headers={
+                "Authorization": f"Bearer {PAYSTACK_SECRET_KEY}"
+            },
+            timeout=30
+        )
+        response.raise_for_status()
+        result = response.json()
+        data = result.get("data", {})
+
+        if not result.get("status"):
+            return None
+
+        if data.get("status") != "success":
+            return None
+
+        if data.get("reference") != reference:
+            return None
+
+        if data.get("amount") != expected_amount_kobo:
+            return None
+
+        if data.get("currency") != "NGN":
+            return None
+
+        return data
+
+    except (requests.RequestException, ValueError):
+        return None
+
+def initialize_paystack_payment(email, amount_kobo, reference, callback_url):
+    if not PAYSTACK_SECRET_KEY or not PAYSTACK_SECRET_KEY.startswith("sk_test_"):
+        return None
+
+    try:
+        response = requests.post(
+            f"{PAYSTACK_BASE_URL}/transaction/initialize",
+            headers={
+                "Authorization": f"Bearer {PAYSTACK_SECRET_KEY}",
+                "Content-Type": "application/json"
+            },
+            json={
+                "email": email,
+                "amount": amount_kobo,
+                "currency": "NGN",
+                "reference": reference,
+                "callback_url": callback_url
+            },
+            timeout=30
+        )
+        response.raise_for_status()
+        result = response.json()
+
+        if result.get("status") and result.get("data", {}).get("authorization_url"):
+            return result["data"]
+
+        return None
+
+    except (requests.RequestException, ValueError):
+        return None
+
+
+
+def save_pending_payment(reference, email, service, network,
+                         masked_phone, bundle, amount_kobo):
+    with get_connection() as conn:
+        placeholders = (
+            "%s, %s, %s, %s, %s, %s, %s, %s, %s"
+            if DATABASE_URL and psycopg
+            else "?, ?, ?, ?, ?, ?, ?, ?, ?"
+        )
+        conn.execute(
+            "INSERT INTO payments "
+            "(reference, email, service, network, phone, bundle, "
+            "amount_kobo, status, created_at) "
+            f"VALUES ({placeholders})",
+            (
+                reference, email, service, network, masked_phone,
+                bundle, amount_kobo, "PENDING",
+                datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            )
+        )
+
+
+def get_pending_payment(reference):
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT reference, amount_kobo, status "
+            "FROM payments WHERE reference = ?"
+            if not (DATABASE_URL and psycopg)
+            else "SELECT reference, amount_kobo, status "
+                 "FROM payments WHERE reference = %s",
+            (reference,)
+        ).fetchone()
+
+        if row is None:
+            return None
+
+        if DATABASE_URL and psycopg:
+            return dict(row)
+
+        return {
+            "reference": row[0],
+            "amount_kobo": row[1],
+            "status": row[2]
+        }
+
+
+def mark_payment_success(reference):
+    with get_connection() as conn:
+        placeholders = "%s" if DATABASE_URL and psycopg else "?"
+        conn.execute(
+            "UPDATE payments SET status = 'SUCCESS' "
+            f"WHERE reference = {placeholders} AND status = 'PENDING'",
+            (reference,)
+        )
+
 @app.route("/")
 def home():
     return render_template("index.html")
+
 
 @app.route("/order", methods=["POST"])
 def order():
     service = request.form.get("service")
     network = request.form.get("network")
     phone = request.form.get("phone", "")
-    amount = request.form.get("amount", "")
+    email = request.form.get("email", "").strip()
+    amount = request.form.get("amount", "").strip()
     data_plan = request.form.get("data_plan", "")
 
     if service not in ["Airtime", "Data"]:
@@ -131,14 +293,23 @@ def order():
     if network not in ["MTN", "Airtel", "Glo", "9mobile"]:
         return "Invalid network", 400
 
+    if not email or "@" not in email or "." not in email.rsplit("@", 1)[-1]:
+        return "Please enter a valid email address", 400
+
     if not phone.isdigit() or len(phone) != 11:
         return "Invalid phone number", 400
 
     try:
-        amount_value = float(amount)
-        if amount_value <= 0:
+        amount_decimal = Decimal(amount)
+
+        if (
+            not amount_decimal.is_finite()
+            or amount_decimal <= 0
+            or amount_decimal != amount_decimal.quantize(Decimal("0.01"))
+        ):
             return "Invalid amount", 400
-    except ValueError:
+
+    except (InvalidOperation, ValueError):
         return "Invalid amount", 400
 
     if service == "Data" and not data_plan:
@@ -161,73 +332,93 @@ def order():
 
         try:
             plan_amount = Decimal(str(selected_plan["variation_amount"]))
-            submitted_amount = Decimal(amount)
         except (InvalidOperation, KeyError, TypeError):
             return "Invalid data plan amount", 400
 
         if not plan_amount.is_finite() or plan_amount <= 0:
             return "Invalid data plan price", 400
 
-        if submitted_amount != plan_amount:
+        if amount_decimal != plan_amount:
             return "Data plan amount does not match selected plan", 400
 
-        amount_value = float(plan_amount)
+        amount_decimal = plan_amount
+
+    amount_kobo = int(amount_decimal * 100)
 
     masked_phone = phone[:3] + "****" + phone[-4:]
     bundle = data_plan if service == "Data" else "Not applicable"
 
-    order_record = {
-        "order_id": f"DEMO-{int(datetime.now().timestamp()):010d}",
-        "service": service,
-        "network": network,
-        "phone": masked_phone,
-        "bundle": bundle,
-        "amount": f"{amount_value:.2f}",
-        "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    }
-    with get_connection() as conn:
-        placeholders = "%s, %s, %s, %s, %s, %s, %s" if DATABASE_URL and psycopg else "?, ?, ?, ?, ?, ?, ?"
-        conn.execute(
-            "INSERT INTO demo_orders "
-            "(order_id, service, network, phone, bundle, amount, created_at) "
-            f"VALUES ({placeholders})",
-            tuple(order_record.values())
+    if not PAYSTACK_SECRET_KEY or not PAYSTACK_SECRET_KEY.startswith("sk_test_"):
+        return "Paystack test mode is not configured.", 503
+
+    reference = (
+        f"HONOR-{datetime.now().strftime('%Y%m%d%H%M%S')}-"
+        f"{secrets.token_hex(4).upper()}"
+    )
+
+    callback_url = url_for(
+        "paystack_callback",
+        _external=True,
+        _scheme="https"
+    )
+
+    checkout = initialize_paystack_payment(
+        email,
+        amount_kobo,
+        reference,
+        callback_url
+    )
+
+    if not checkout:
+        return "Could not initialize test payment. Please try again.", 503
+
+    try:
+        save_pending_payment(
+            reference,
+            email,
+            service,
+            network,
+            masked_phone,
+            bundle,
+            amount_kobo
         )
+    except Exception:
+        app.logger.exception("Could not save pending test payment")
+        return "Could not save payment record. Please try again.", 503
 
-    return render_template_string("""
-    <!DOCTYPE html>
-    <html>
-    <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>HONOR VTU - Demo Confirmation</title>
-        <style>
-            body { background:#101010; color:#d4af37; font-family:Arial;
-                   padding:25px; text-align:center; }
-            .box { max-width:420px; margin:40px auto; padding:25px;
-                   border:1px solid #d4af37; border-radius:12px; }
-            p { color:white; text-align:left; }
-            a { color:#d4af37; }
-        </style>
-    </head>
-    <body>
-        <div class="box">
-            <h2>HONOR DATA & AIRTIME</h2>
-            <h3>Demo Order Confirmation</h3>
-            <p>Service: {{ service }}</p>
-            <p>Network: {{ network }}</p>
-            <p>Phone: {{ masked_phone }}</p>
-            <p>Data bundle: {{ bundle }}</p>
-            <p>Amount: ₦{{ "%.2f"|format(amount_value) }}</p>
-            <h3>Demo order received!</h3>
-            <p>No payment was made and no purchase was completed.</p>
-            <a href="/">Return to Home</a>
-        </div>
-    </body>
-    </html>
-    """, service=service, network=network,
-       masked_phone=masked_phone, bundle=bundle,
-       amount_value=amount_value)
+    return redirect(checkout["authorization_url"])
 
+@app.route("/paystack/callback")
+def paystack_callback():
+    reference = request.args.get("reference", "").strip()
+
+    if not reference:
+        return "Missing payment reference", 400
+
+    payment = get_pending_payment(reference)
+
+    if not payment:
+        return "Payment reference not found", 404
+
+    if payment["status"] != "PENDING":
+        return "This payment has already been processed.", 409
+
+    verified = verify_paystack_payment(
+        reference,
+        int(payment["amount_kobo"])
+    )
+
+    if not verified:
+        return "Payment could not be verified. Please contact support.", 400
+
+    mark_payment_success(reference)
+
+    return """
+        <h2>HONOR DATA & AIRTIME</h2>
+        <h3>Test payment verified successfully!</h3>
+        <p>This was a test payment. No VTpass purchase was made.</p>
+        <a href="/">Return to Home</a>
+    """
 
 @app.route("/data-plans/<network>")
 def data_plans(network):

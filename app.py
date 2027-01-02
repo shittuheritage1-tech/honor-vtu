@@ -22,6 +22,7 @@ def generate_sandbox_request_id():
 app = Flask(__name__)
 DB_PATH = os.path.join(os.path.dirname(__file__), "demo_orders.db")
 DATABASE_URL = os.getenv("DATABASE_URL")
+PAYMENT_HISTORY_PASSWORD = os.getenv("PAYMENT_HISTORY_PASSWORD")
 
 def get_connection():
     if DATABASE_URL and psycopg:
@@ -282,6 +283,20 @@ def get_pending_payment(reference):
             "amount_kobo": row[1],
             "status": row[2]
         }
+
+
+def get_payments():
+    with get_connection() as conn:
+        if not (DATABASE_URL and psycopg):
+            conn.row_factory = sqlite3.Row
+
+        rows = conn.execute(
+            "SELECT reference, service, network, phone, bundle, "
+            "amount_kobo, status, fulfilment_status, created_at "
+            "FROM payments ORDER BY id DESC"
+        ).fetchall()
+
+        return [dict(row) for row in rows]
 
 
 def mark_payment_success(reference):
@@ -899,6 +914,246 @@ def order_history():
          date_query=date_query, network_query=network_query, service_query=service_query, page=page, total_pages=total_pages,
          showing_from=showing_from, showing_to=showing_to,
          total_orders=total_orders)
+
+
+
+@app.route("/payment-history")
+def payment_history():
+    # Do not expose records if the administrator password is not configured.
+    if not PAYMENT_HISTORY_PASSWORD:
+        return "Payment history access is not configured.", 503
+
+    auth = request.authorization
+    if (
+        not auth
+        or auth.username != "admin"
+        or not auth.password
+        or not secrets.compare_digest(
+            auth.password, PAYMENT_HISTORY_PASSWORD
+        )
+    ):
+        return (
+            "Administrator login required.",
+            401,
+            {"WWW-Authenticate": 'Basic realm="HONOR Payment History"'}
+        )
+
+    payments = get_payments()
+
+    search_query = request.args.get("search", "").strip()
+    date_query = request.args.get("date", "").strip()
+    status_query = request.args.get("status", "").strip().upper()
+    fulfilment_query = request.args.get("fulfilment", "").strip().upper()
+
+    allowed_statuses = ("", "PENDING", "SUCCESS")
+    allowed_fulfilment = ("", "NOT_STARTED", "TEST_COMPLETED")
+
+    if status_query not in allowed_statuses:
+        status_query = ""
+    if fulfilment_query not in allowed_fulfilment:
+        fulfilment_query = ""
+
+    if search_query:
+        payments = [
+            p for p in payments
+            if search_query.lower() in p["reference"].lower()
+        ]
+
+    if date_query:
+        payments = [
+            p for p in payments
+            if str(p["created_at"])[:10] == date_query
+        ]
+
+    if status_query:
+        payments = [
+            p for p in payments
+            if p["status"] == status_query
+        ]
+
+    if fulfilment_query:
+        payments = [
+            p for p in payments
+            if p["fulfilment_status"] == fulfilment_query
+        ]
+
+    total = len(payments)
+    per_page = 5
+    total_pages = max(1, (total + per_page - 1) // per_page)
+
+    try:
+        page = int(request.args.get("page", 1))
+    except (TypeError, ValueError):
+        page = 1
+
+    page = max(1, min(page, total_pages))
+    start = (page - 1) * per_page
+    page_payments = payments[start:start + per_page]
+
+    for payment in page_payments:
+        payment["amount_display"] = (
+            f'{int(payment["amount_kobo"]) / 100:,.2f}'
+        )
+
+    return render_template_string("""
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>HONOR - Payment History</title>
+        <style>
+            body {
+                background:#101010; color:white;
+                font-family:Arial,sans-serif; padding:20px;
+            }
+            .box {
+                max-width:650px; margin:auto;
+                border:1px solid #d4af37; border-radius:12px;
+                padding:20px;
+            }
+            h2,.gold { color:#d4af37; }
+            input,select {
+                box-sizing:border-box; width:100%; padding:11px;
+                margin:6px 0 12px; border-radius:6px;
+                border:1px solid #d4af37; background:#202020;
+                color:white;
+            }
+            button {
+                background:#d4af37; color:#101010; padding:12px;
+                border:0; border-radius:7px; font-weight:bold;
+                width:100%; cursor:pointer;
+            }
+            .payment {
+                border:1px solid #555; border-radius:8px;
+                padding:14px; margin:15px 0;
+                overflow-wrap:anywhere;
+            }
+            .amount { color:#d4af37; font-weight:bold; }
+            .home-link { color:#d4af37; display:block; margin-top:22px; }
+            .pages {
+                display:flex; justify-content:space-between;
+                align-items:center; gap:10px; margin:20px 0;
+            }
+            .pages a { color:#d4af37; }
+            .note { color:#bbb; font-size:13px; }
+        </style>
+    </head>
+    <body>
+        <div class="box">
+            <h2>HONOR DATA & AIRTIME</h2>
+            <h3>PAYMENT HISTORY</h3>
+            <p class="note">
+                Administrator view. Test payment records only.
+                No real airtime or data purchases are shown here.
+            </p>
+
+            <form method="get">
+                <label>Search payment reference</label>
+                <input name="search" value="{{ search_query }}"
+                       placeholder="Enter payment reference">
+
+                <label>Date</label>
+                <input type="date" name="date" value="{{ date_query }}">
+
+                <label>Payment status</label>
+                <select name="status">
+                    <option value="">All payment statuses</option>
+                    <option value="PENDING"
+                        {% if status_query == "PENDING" %}selected{% endif %}>
+                        PENDING
+                    </option>
+                    <option value="SUCCESS"
+                        {% if status_query == "SUCCESS" %}selected{% endif %}>
+                        SUCCESS
+                    </option>
+                </select>
+
+                <label>Fulfilment status</label>
+                <select name="fulfilment">
+                    <option value="">All fulfilment statuses</option>
+                    <option value="NOT_STARTED"
+                        {% if fulfilment_query == "NOT_STARTED" %}selected{% endif %}>
+                        NOT_STARTED
+                    </option>
+                    <option value="TEST_COMPLETED"
+                        {% if fulfilment_query == "TEST_COMPLETED" %}selected{% endif %}>
+                        TEST_COMPLETED
+                    </option>
+                </select>
+
+                <button type="submit">FILTER PAYMENTS</button>
+            </form>
+
+            <p class="note">{{ total }} matching record(s)</p>
+
+            {% if page_payments %}
+                {% for payment in page_payments %}
+                    <div class="payment">
+                        <p class="gold">
+                            Reference: {{ payment.reference }}
+                        </p>
+                        <p>Service: {{ payment.service }}</p>
+                        <p>Network: {{ payment.network }}</p>
+                        <p>Phone: {{ payment.phone }}</p>
+                        <p>Bundle: {{ payment.bundle }}</p>
+                        <p class="amount">
+                            Amount: ₦{{ payment.amount_display }}
+                        </p>
+                        <p>Payment status: {{ payment.status }}</p>
+                        <p>Fulfilment status:
+                            {{ payment.fulfilment_status }}
+                        </p>
+                        <p class="note">
+                            Created: {{ payment.created_at }}
+                        </p>
+                    </div>
+                {% endfor %}
+            {% else %}
+                <p>No matching payment records found.</p>
+            {% endif %}
+
+            {% if total_pages > 1 %}
+                <div class="pages">
+                    {% if page > 1 %}
+                        <a href="{{ url_for(
+                            'payment_history', page=page-1,
+                            search=search_query, date=date_query,
+                            status=status_query,
+                            fulfilment=fulfilment_query
+                        ) }}">PREVIOUS</a>
+                    {% else %}
+                        <span class="note">PREVIOUS</span>
+                    {% endif %}
+
+                    <span>Page {{ page }} of {{ total_pages }}</span>
+
+                    {% if page < total_pages %}
+                        <a href="{{ url_for(
+                            'payment_history', page=page+1,
+                            search=search_query, date=date_query,
+                            status=status_query,
+                            fulfilment=fulfilment_query
+                        ) }}">NEXT</a>
+                    {% else %}
+                        <span class="note">NEXT</span>
+                    {% endif %}
+                </div>
+            {% endif %}
+
+            <a class="home-link" href="/">RETURN TO HOME</a>
+        </div>
+    </body>
+    </html>
+    """,
+        page_payments=page_payments,
+        search_query=search_query,
+        date_query=date_query,
+        status_query=status_query,
+        fulfilment_query=fulfilment_query,
+        total=total,
+        page=page,
+        total_pages=total_pages
+    )
 
 
 @app.route("/sandbox-request-id")

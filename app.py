@@ -420,6 +420,47 @@ def paystack_callback():
         <a href="/">Return to Home</a>
     """
 
+
+@app.route("/temporary-database-check", methods=["GET", "POST"])
+def temporary_database_check():
+    if request.method == "GET":
+        return """
+            <h2>HONOR Database Check</h2>
+            <form method="POST">
+                <label>Private access token</label>
+                <input type="password" name="token" required>
+                <button type="submit">Check Database</button>
+            </form>
+        """
+
+    expected_token = os.getenv("DB_CHECK_TOKEN")
+    supplied_token = request.form.get("token", "")
+
+    if not expected_token or not secrets.compare_digest(
+        supplied_token, expected_token
+    ):
+        return "Unauthorized", 401
+
+    try:
+        with get_connection() as conn:
+            row = conn.execute(
+                "SELECT status FROM payments ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+
+        if row:
+            return (
+                "DATABASE CHECK: PASSED<br>"
+                "PAYMENTS TABLE: FOUND<br>"
+                f"LATEST PAYMENT STATUS: {row['status']}"
+            )
+
+        return "DATABASE CONNECTED, BUT NO PAYMENT RECORD FOUND"
+
+    except Exception as e:
+        app.logger.exception("Temporary database check failed")
+        return "DATABASE CHECK FAILED: " + type(e).__name__, 500
+
+
 @app.route("/data-plans/<network>")
 def data_plans(network):
     services = {

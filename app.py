@@ -917,6 +917,217 @@ def order_history():
 
 
 
+
+@app.route("/admin-dashboard")
+def admin_dashboard():
+    if not PAYMENT_HISTORY_PASSWORD:
+        return "Administrator access is not configured.", 503
+
+    auth = request.authorization
+    if (
+        not auth
+        or auth.username != "admin"
+        or not auth.password
+        or not secrets.compare_digest(
+            auth.password, PAYMENT_HISTORY_PASSWORD
+        )
+    ):
+        return (
+            "Administrator login required.",
+            401,
+            {"WWW-Authenticate": 'Basic realm="HONOR Admin Dashboard"'}
+        )
+
+    payments = get_payments()
+
+    total_payments = len(payments)
+    successful_payments = sum(
+        1 for p in payments if p["status"] == "SUCCESS"
+    )
+    pending_payments = sum(
+        1 for p in payments if p["status"] == "PENDING"
+    )
+    test_completed = sum(
+        1 for p in payments
+        if p["fulfilment_status"] == "TEST_COMPLETED"
+    )
+
+    successful_value = sum(
+        int(p["amount_kobo"] or 0)
+        for p in payments if p["status"] == "SUCCESS"
+    ) / 100
+
+    recent_payments = payments[:5]
+
+    return render_template_string("""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>HONOR - Admin Dashboard</title>
+        <style>
+            * { box-sizing: border-box; }
+            body {
+                background: #101010;
+                color: #d4af37;
+                font-family: Arial, sans-serif;
+                padding: 20px;
+                margin: 0;
+            }
+            .container {
+                max-width: 700px;
+                margin: 25px auto;
+                padding: 24px;
+                background: #181818;
+                border: 1px solid #d4af37;
+                border-radius: 16px;
+            }
+            .header {
+                text-align: center;
+                border-bottom: 1px solid #554719;
+                padding-bottom: 18px;
+            }
+            .notice {
+                color: white;
+                background: #292515;
+                border: 1px solid #806b25;
+                border-radius: 9px;
+                padding: 12px;
+                line-height: 1.5;
+                font-size: 13px;
+            }
+            .stat {
+                background: #202020;
+                border: 1px solid #554719;
+                border-radius: 12px;
+                padding: 18px;
+                margin: 14px 0;
+                text-align: center;
+            }
+            .stat h2 {
+                font-size: 27px;
+                margin: 8px 0;
+            }
+            .stat p {
+                color: white;
+                margin-bottom: 0;
+            }
+            .payment {
+                background: #202020;
+                border: 1px solid #554719;
+                border-radius: 10px;
+                padding: 14px;
+                margin: 12px 0;
+                overflow-wrap: anywhere;
+            }
+            .payment p {
+                color: white;
+                margin: 7px 0;
+                font-size: 14px;
+            }
+            .links a {
+                display: block;
+                text-align: center;
+                padding: 14px;
+                margin-top: 14px;
+                border-radius: 9px;
+                text-decoration: none;
+                font-weight: bold;
+            }
+            .gold {
+                background: #d4af37;
+                color: #101010;
+            }
+            .outline {
+                border: 1px solid #d4af37;
+                color: #d4af37;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <div class="header">
+                <h2>HONOR</h2>
+                <p>DATA & AIRTIME</p>
+                <h3>ADMIN DASHBOARD</h3>
+            </div>
+
+            <p class="notice">
+                Administrator overview. All payment figures shown here
+                are from the Paystack test environment. No real purchases
+                or real sales are represented.
+            </p>
+
+            <div class="stat">
+                <p>TOTAL PAYMENT RECORDS</p>
+                <h2>{{ total_payments }}</h2>
+            </div>
+
+            <div class="stat">
+                <p>SUCCESSFUL TEST PAYMENTS</p>
+                <h2>{{ successful_payments }}</h2>
+            </div>
+
+            <div class="stat">
+                <p>PENDING PAYMENTS</p>
+                <h2>{{ pending_payments }}</h2>
+            </div>
+
+            <div class="stat">
+                <p>SIMULATED TEST FULFILMENTS</p>
+                <h2>{{ test_completed }}</h2>
+            </div>
+
+            <div class="stat">
+                <p>SUCCESSFUL TEST PAYMENT VALUE</p>
+                <h2>₦{{ "%.2f"|format(successful_value) }}</h2>
+            </div>
+
+            <h3 style="text-align:center; margin-top:28px;">
+                RECENT PAYMENTS
+            </h3>
+
+            {% if recent_payments %}
+                {% for payment in recent_payments %}
+                    <div class="payment">
+                        <p><strong>{{ payment.reference }}</strong></p>
+                        <p>{{ payment.service }} - {{ payment.network }}</p>
+                        <p>Amount: ₦{{ "%.2f"|format(payment.amount_kobo / 100) }}</p>
+                        <p>Payment status: {{ payment.status }}</p>
+                        <p>Fulfilment: {{ payment.fulfilment_status }}</p>
+                        <p>Date: {{ payment.created_at }}</p>
+                    </div>
+                {% endfor %}
+            {% else %}
+                <div class="stat">
+                    <p>No payment records yet.</p>
+                </div>
+            {% endif %}
+
+            <div class="links">
+                <a class="gold" href="/payment-history">
+                    VIEW PAYMENT HISTORY
+                </a>
+                <a class="outline" href="/dashboard">
+                    VIEW DEMO DASHBOARD
+                </a>
+                <a class="outline" href="/">
+                    RETURN TO HOME
+                </a>
+            </div>
+        </div>
+    </body>
+    </html>
+    """,
+        total_payments=total_payments,
+        successful_payments=successful_payments,
+        pending_payments=pending_payments,
+        test_completed=test_completed,
+        successful_value=successful_value,
+        recent_payments=recent_payments
+    )
+
+
 @app.route("/payment-history")
 def payment_history():
     # Do not expose records if the administrator password is not configured.

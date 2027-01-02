@@ -105,6 +105,26 @@ def init_db():
                 )
             """)
 
+        if DATABASE_URL and psycopg:
+            conn.execute("""
+                ALTER TABLE payments
+                ADD COLUMN IF NOT EXISTS fulfilment_status
+                TEXT NOT NULL DEFAULT 'NOT_STARTED'
+            """)
+        else:
+            columns = conn.execute(
+                "PRAGMA table_info(payments)"
+            ).fetchall()
+
+            column_names = [column[1] for column in columns]
+
+            if "fulfilment_status" not in column_names:
+                conn.execute("""
+                    ALTER TABLE payments
+                    ADD COLUMN fulfilment_status
+                    TEXT NOT NULL DEFAULT 'NOT_STARTED'
+                """)
+
 init_db()
 
 def get_vtpass_plans(network):
@@ -267,11 +287,16 @@ def get_pending_payment(reference):
 def mark_payment_success(reference):
     with get_connection() as conn:
         placeholders = "%s" if DATABASE_URL and psycopg else "?"
-        conn.execute(
-            "UPDATE payments SET status = 'SUCCESS' "
-            f"WHERE reference = {placeholders} AND status = 'PENDING'",
+        cursor = conn.execute(
+            "UPDATE payments "
+            "SET status = 'SUCCESS', "
+            "fulfilment_status = 'TEST_COMPLETED' "
+            f"WHERE reference = {placeholders} "
+            "AND status = 'PENDING' "
+            "AND fulfilment_status = 'NOT_STARTED'",
             (reference,)
         )
+        return cursor.rowcount == 1
 
 @app.route("/")
 def home():
@@ -411,12 +436,20 @@ def paystack_callback():
     if not verified:
         return "Payment could not be verified. Please contact support.", 400
 
-    mark_payment_success(reference)
+    try:
+        updated = mark_payment_success(reference)
+    except Exception:
+        app.logger.exception("Could not update test payment status")
+        return "Could not update payment record. Please contact support.", 503
+
+    if not updated:
+        return "Payment record was already processed or could not be updated.", 409
 
     return """
         <h2>HONOR DATA & AIRTIME</h2>
         <h3>Test payment verified successfully!</h3>
-        <p>This was a test payment. No VTpass purchase was made.</p>
+        <p>Simulated fulfilment: TEST_COMPLETED</p>
+        <p>This was a test only. No real airtime or data was purchased.</p>
         <a href="/">Return to Home</a>
     """
 
